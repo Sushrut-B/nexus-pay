@@ -176,6 +176,7 @@ pnpm exec playwright test --config playwright.prod.config.ts
 ## Documentation
 
 - [API reference](docs/api.md) · [Environment setup](docs/environment-setup.md) · [Raftline integration](docs/raftline-integration.md)
+- [Reliability engineering](docs/reliability/README.md) · [HLD](docs/reliability/HLD.md) · [LLD](docs/reliability/LLD.md) · [Failure matrix](docs/reliability/FAILURE-MATRIX.md) · [SLO/SLI](docs/reliability/SLO-SLI.md) · [Runbooks](docs/reliability/RUNBOOKS.md) · [Test strategy](docs/reliability/TEST-STRATEGY.md) · [Decisions](docs/reliability/DECISIONS.md)
 - [Nexus Control](docs/nexus-control.md) · [Runbooks](docs/nexus-control-runbooks.md) · [Assessment](docs/nexus-control-assessment.md)
 - Merchant: [Guide](docs/merchant-guide.md) · [Refunds](docs/merchant-refunds.md) · [Webhooks](docs/merchant-webhooks.md) · [Developer API](docs/merchant-developer-api.md) · [Assessment](docs/release-6-assessment.md)
 - Subscriptions: [Guide](docs/subscription-guide.md) · [Billing engine](docs/subscription-billing.md) · [Assessment](docs/release-7-assessment.md)

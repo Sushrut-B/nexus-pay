@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as {
   nexusPayPrisma?: PrismaClient;
@@ -7,6 +7,20 @@ const globalForPrisma = globalThis as unknown as {
 /**
  * A single Prisma client per process. Query parameter logging is deliberately
  * disabled: it can contain password hashes and session token hashes.
+ *
+ * Connection and query safeguards are configured through the PostgreSQL
+ * connection string (DATABASE_URL) and through explicit transaction options,
+ * not assumed from library defaults:
+ *
+ *   DATABASE_URL="postgresql://...?connect_timeout=5&options=--statement_timeout=8000--idle_in_transaction_session_timeout=60000--lock_timeout=2000"
+ *
+ * Pool sizing: Prisma sizes the pool from the connection string / environment.
+ * Cap the pool so a slow dependency cannot exhaust all connections:
+ *   connection_limit=12  (or fewer for small instances)
+ *
+ * See apps/web/lib/resilience/config.ts for the documented defaults this
+ * deployment targets (pool max 12, acquisition 5s, statement/query 5-8s,
+ * transaction 10s, idle-in-transaction 60s, lock 2s).
  */
 export const prisma =
   globalForPrisma.nexusPayPrisma ??
@@ -16,6 +30,33 @@ export const prisma =
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.nexusPayPrisma = prisma;
+}
+
+/**
+ * Run a financial mutation inside a transaction with explicit, bounded
+ * timeouts. Transactions must never wait for external HTTP calls or Raftline
+ * responses — commit local state first, then call dependencies outside the
+ * transaction.
+ *
+ * @param maxWait - how long to wait for a transaction slot from the pool.
+ * @param timeout - how long the transaction itself may run (local work only).
+ */
+export async function withFinancialTransaction<T>(
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  options: { maxWaitMs?: number; timeoutMs?: number } = {},
+): Promise<T> {
+  return prisma.$transaction(fn, {
+    maxWait: options.maxWaitMs ?? 5_000,
+    timeout: options.timeoutMs ?? 10_000,
+  });
+}
+
+/**
+ * Disconnect the pool cleanly during graceful shutdown. Call from process
+ * signal handlers before exiting.
+ */
+export async function disconnectDatabase(): Promise<void> {
+  await prisma.$disconnect();
 }
 
 export { Prisma } from "@prisma/client";
@@ -36,7 +77,6 @@ export type {
   InsurancePolicyStatus,
   InsurancePremiumPayment,
   InsurancePremiumSchedule,
-  InsurancePremiumStatus,
   InsuranceProduct,
   InsuranceProductCategory,
   InsuranceProductDocument,
@@ -134,7 +174,6 @@ export type {
   TravelBookingStatus,
   TravelBookingStatusHistory,
   TravelCancellation,
-  TravelCategory,
   TravelCancellationStatus,
   TravelDocument,
   TravelDocumentStatus,
@@ -163,6 +202,7 @@ export type {
   TravelTripMemberRole,
   TravelWebhookStatus,
   TravelBudget,
+  TravelCategory,
   InvestmentProvider,
   InvestmentProviderMode,
   InvestmentProviderCapability,
@@ -278,7 +318,6 @@ export type {
   ExternalAccountConsent,
   ExternalAccountType,
   ExternalConnectionStatus,
-  ExternalConsentStatus,
   ExternalFinancialAccount,
   ExternalFinancialProvider,
   ExternalProviderMode,
@@ -312,6 +351,8 @@ export type {
   FinancialReportType,
   FinancialTransactionClassification,
   HealthAvailability,
+  IdempotencyKey,
+  IdempotencyStatus,
   InsightStatus,
   RecommendationStatus,
   RecurrenceFrequency,

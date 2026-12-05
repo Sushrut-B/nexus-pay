@@ -11,7 +11,12 @@ export interface CreateRaftlineClientOptions {
 export function createRaftlineClient(options: CreateRaftlineClientOptions = {}): RaftlinePaymentsClient {
   const config = options.config ?? loadRaftlineConfig(options.env);
   const http = new RaftlineHttp(config.timeoutMs, config.apiKey);
-  const leader = new LeaderLocator(config.baseUrls, http, config.leaderCacheTtlMs);
+  const leader = new LeaderLocator(
+    config.baseUrls,
+    http,
+    config.leaderCacheTtlMs,
+    typeof config.clusterStatusTimeoutMs === "number" ? config.clusterStatusTimeoutMs : 3000,
+  );
   return new RaftlinePaymentsClient(config, http, leader);
 }
 

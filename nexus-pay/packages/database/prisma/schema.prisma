@@ -8050,3 +8050,35 @@ model SecurityIncident {
   @@index([subjectUserId, openedAt])
   @@map("security_incidents")
 }
+
+enum IdempotencyStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+/**
+ * Generic idempotency record for state-changing operations outside the
+ * financial intent tables. The unique constraint on (scopeType, scope, key)
+ * is the mutual-exclusion primitive: two concurrent requests with the same key
+ * cannot both complete, and a reused key with a different payload is rejected.
+ */
+model IdempotencyKey {
+  id           String           @id @default(cuid())
+  key          String           @unique @db.VarChar(128)
+  scopeType    String           @db.VarChar(20) // USER | MERCHANT | TENANT
+  scope        String           @db.VarChar(128)
+  operationType String          @db.VarChar(60)
+  fingerprint  String           @db.VarChar(128) // sha256 of canonical request payload
+  status       IdempotencyStatus @default(PENDING)
+  resultJson   Json?
+  errorJson    Json?
+  expiresAt    DateTime
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([scopeType, scope, operationType, key])
+  @@index([scopeType, scope])
+  @@index([status, expiresAt])
+  @@map("idempotency_keys")
+}

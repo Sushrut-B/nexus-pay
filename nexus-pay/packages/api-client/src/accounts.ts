@@ -84,12 +84,35 @@ interface LeaderResponse {
 
 const MAX_LEADER_ATTEMPTS = 3;
 
+function sleepUntilMs(ms: number, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(true), ms);
+    const cleanup = () => { clearTimeout(timer); resolve(false); };
+    if (signal?.aborted) { cleanup(); return; }
+    signal?.addEventListener("abort", cleanup, { once: true });
+  });
+}
+
 export class RaftlinePaymentsClient {
+  readonly overallDeadlineMs: number;
+  readonly leaderRetryBaseMs: number;
+  readonly leaderRetryMaxMs: number;
+
   constructor(
     private readonly config: RaftlineConfig,
     private readonly http: HttpTransport,
     private readonly leader: LeaderLocator,
-  ) {}
+  ) {
+    this.config = {
+      ...config,
+      overallDeadlineMs: config.overallDeadlineMs ?? 35_000,
+      leaderRetryBaseMs: config.leaderRetryBaseMs ?? 150,
+      leaderRetryMaxMs: config.leaderRetryMaxMs ?? 1_000,
+    };
+    this.overallDeadlineMs = this.config.overallDeadlineMs;
+    this.leaderRetryBaseMs = this.config.leaderRetryBaseMs;
+    this.leaderRetryMaxMs = this.config.leaderRetryMaxMs;
+  }
 
   async getAccount(accountId: string): Promise<RaftlineAccount | null> {
     assertSafeAccountId(accountId);
@@ -234,9 +257,13 @@ export class RaftlinePaymentsClient {
    */
   async getTransactionEventually(ref: string): Promise<RaftlineTransactionReceipt | null> {
     const delays = [0, 150, 400];
+    const deadline = Date.now() + this.overallDeadlineMs;
     for (const delay of delays) {
+      if (Date.now() >= deadline) return null;
       if (delay > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return null;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(delay, remaining)));
       }
       const receipt = await this.getTransaction(ref);
       if (receipt) return receipt;
@@ -469,14 +496,42 @@ export class RaftlinePaymentsClient {
     timeoutMs?: number,
   ): Promise<LeaderResponse> {
     let lastError: unknown = null;
+    const deadline = Date.now() + this.overallDeadlineMs;
 
     for (let attempt = 0; attempt < MAX_LEADER_ATTEMPTS; attempt += 1) {
+      if (Date.now() >= deadline) {
+        throw new RaftlineError("Raftline overall deadline exceeded before the call completed", {
+          code: "UNAVAILABLE",
+          ambiguous: true,
+          cause: lastError,
+        });
+      }
+
       const location = await this.leader.locate(attempt > 0);
-      const response = await this.http.request(`${location.baseUrl}${path}`, init, timeoutMs);
+      let response: RaftlineHttpResponse;
+      try {
+        response = await this.http.request(`${location.baseUrl}${path}`, init, timeoutMs);
+      } catch (error) {
+        // Retry only when the call never reached a leader deterministically:
+        // leader redirects, explicit not-leader responses, and connection
+        // failures for idempotent reads. A timeout on a funding/settlement
+        // write is ambiguous and is NOT retried here — the caller marks the
+        // operation UNKNOWN and reconciles.
+        const retryable =
+          error instanceof RaftlineError &&
+          (error.code === "NOT_LEADER" ||
+            (error.code === "UNAVAILABLE" && !error.ambiguous));
+        if (!retryable) throw error;
+        this.leader.invalidate();
+        lastError = error;
+        await this.backoffOrDeadline(attempt, deadline);
+        continue;
+      }
 
       if (isLeaderRedirect(response)) {
         this.leader.invalidate();
         lastError = leaderRedirectError(response);
+        await this.backoffOrDeadline(attempt, deadline);
         continue;
       }
 
@@ -487,6 +542,7 @@ export class RaftlinePaymentsClient {
           status: response.status,
           leaderHint: readLeaderHint(response.text),
         });
+        await this.backoffOrDeadline(attempt, deadline);
         continue;
       }
 
@@ -499,6 +555,27 @@ export class RaftlinePaymentsClient {
 
     if (lastError instanceof RaftlineError) throw lastError;
     throw new RaftlineError("Raftline leader could not be reached", { code: "UNAVAILABLE" });
+  }
+
+  /**
+   * Sleeps with exponential backoff bounded by the remaining overall deadline.
+   * Resolves false when the deadline expires so the caller stops retrying.
+   */
+  private async backoffOrDeadline(attempt: number, deadline: number): Promise<void> {
+    if (attempt + 1 >= MAX_LEADER_ATTEMPTS) return;
+    const delay = Math.min(
+      this.leaderRetryBaseMs * 2 ** attempt,
+      this.leaderRetryMaxMs,
+    );
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), Math.max(0, remaining - 1));
+    try {
+      await sleepUntilMs(delay, abort.signal);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private responseError(

@@ -32,5 +32,10 @@ export async function register() {
     startGlobalWorker();
     startSupportWorker();
     startSecurityWorker();
+
+    // Graceful shutdown: finish in-flight work within deadlines, then release
+    // the database pool. Next.js calls register() once per server process.
+    const { installSignalHandlers } = await import("@/lib/resilience/shutdown");
+    installSignalHandlers();
   }
 }

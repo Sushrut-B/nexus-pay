@@ -11,6 +11,9 @@ import { searchRecipient } from "@/lib/payments/recipient-service";
 import { getOrCreatePaymentIntent, executePaymentIntent } from "@/lib/payments/payment-service";
 import { publishSecurityEvent } from "@/lib/fraud/event-service";
 import { securityAudit } from "@/lib/fraud/audit-service";
+import { withDeadline, DeadlineExceededError } from "@/lib/resilience/time";
+import { resilienceConfig } from "@/lib/resilience/config";
+import { counter } from "@/lib/resilience/metrics";
 
 const TRANSITIONS: Record<BillPaymentStatus, BillPaymentStatus[]> = {
   CREATED: ["CUSTOMER_CONFIRMATION_REQUIRED", "PAYMENT_AUTHORIZED", "FAILED"],
@@ -212,12 +215,21 @@ export async function confirmPayment(userId: string, id: string) {
   await transition(payment.id, "PROVIDER_SUBMISSION_PENDING", "system");
   let providerResult;
   try {
-    providerResult = await adapter.initiatePayment({
-      billerCode: biller.code,
-      providerRequestRef: payment.providerRequestRef,
-      amountMinor: payment.totalMinor,
-      parameters: {},
-    });
+    providerResult = await withDeadline(
+      () => adapter.initiatePayment({
+        billerCode: biller.code,
+        providerRequestRef: payment.providerRequestRef,
+        amountMinor: payment.totalMinor,
+        parameters: {},
+      }),
+      {
+        boundary: `external-provider:${biller.code}:initiatePayment`,
+        deadlineMs: resilienceConfig.EXTERNAL_PROVIDER.overallDeadlineMs,
+        onAbort: () => {
+          counter("nexus_pay_provider_call_aborted_total", { provider: biller.code, call: "initiatePayment" });
+        },
+      },
+    );
   } catch {
     providerResult = null;
   }
@@ -233,7 +245,16 @@ export async function confirmPayment(userId: string, id: string) {
   await prisma.billPaymentIntent.update({ where: { id: payment.id }, data: { providerRef: providerResult.providerRef } });
   await transition(payment.id, "PROVIDER_PROCESSING", "system", providerResult.providerRef);
 
-  const status = await adapter.getPaymentStatus(providerResult.providerRef);
+  const status = await withDeadline(
+    () => adapter.getPaymentStatus(providerResult.providerRef),
+    {
+      boundary: `external-provider:${biller.code}:getPaymentStatus`,
+      deadlineMs: resilienceConfig.EXTERNAL_PROVIDER.overallDeadlineMs,
+      onAbort: () => {
+        counter("nexus_pay_provider_call_aborted_total", { provider: biller.code, call: "getPaymentStatus" });
+      },
+    },
+  );
   if (status && status.status === "BILLER_CONFIRMED") {
     await transition(payment.id, "BILLER_CONFIRMED", "provider", providerResult.providerRef);
     if (payment.snapshotId) {

@@ -27,6 +27,7 @@ export class LeaderLocator {
     private readonly baseUrls: string[],
     private readonly http: HttpTransport,
     private readonly cacheTtlMs: number,
+    private readonly clusterStatusTimeoutMs: number = 3000,
   ) {
     if (baseUrls.length === 0) {
       throw new RaftlineConfigurationError("At least one Raftline base URL is required");
@@ -64,7 +65,7 @@ export class LeaderLocator {
   async statuses(): Promise<Array<{ baseUrl: string; status: ClusterStatus }>> {
     const results = await Promise.allSettled(
       this.baseUrls.map(async (baseUrl) => {
-        const response = await this.http.request(`${baseUrl}/v1/cluster/status`, {}, 3000);
+        const response = await this.http.request(`${baseUrl}/v1/cluster/status`, {}, this.clusterStatusTimeoutMs);
         if (response.status !== 200) {
           throw new RaftlineError(`Node ${baseUrl} returned HTTP ${response.status}`, {
             code: "UNAVAILABLE",

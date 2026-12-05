@@ -3,7 +3,9 @@ import { prisma } from "@nexus/database";
 import type { BillWebhookInput } from "@nexus/validation";
 import { ApiError } from "@/lib/api/response";
 import { getBillerAdapter } from "@/lib/billing/providers";
+import { BILL_PAYMENT_TRANSITIONS } from "@/lib/billing/payment-service";
 import { publishSecurityEvent } from "@/lib/fraud/event-service";
+import { counter } from "@/lib/resilience/metrics";
 
 /** Verifies, deduplicates and persists provider callbacks. Never trusts unsigned events. */
 export async function receiveBillWebhook(providerCode: string, input: BillWebhookInput) {
@@ -47,12 +49,34 @@ export async function processBillWebhook(eventId: string): Promise<"processed" |
     if (providerRef) {
       const transaction = await prisma.billProviderTransaction.findFirst({ where: { providerRef } });
       if (transaction) {
+        const payment = await prisma.billPaymentIntent.findUnique({ where: { id: transaction.paymentId } });
         const status = String(payload.status ?? "");
-        await prisma.billProviderTransaction.create({
-          data: { paymentId: transaction.paymentId, providerRef: `${providerRef}:${event.eventId}`, status, payload: payload as object },
-        }).catch(() => undefined);
-        if (status === "BILLER_CONFIRMED" || status === "SUCCESS") {
-          await prisma.billPaymentIntent.update({ where: { id: transaction.paymentId }, data: { status: "BILLER_CONFIRMED", confirmedAt: new Date() } });
+        const target = status === "SUCCESS" ? "BILLER_CONFIRMED" : status;
+        const allowed =
+          payment &&
+          (BILL_PAYMENT_TRANSITIONS as Record<string, string[]>)[payment.status]?.includes(target);
+        if (allowed) {
+          await prisma.billProviderTransaction.create({
+            data: { paymentId: transaction.paymentId, providerRef: `${providerRef}:${event.eventId}`, status, payload: payload as object },
+          }).catch(() => undefined);
+          if (target === "BILLER_CONFIRMED") {
+            await prisma.billPaymentIntent.update({
+              where: { id: transaction.paymentId },
+              data: { status: "BILLER_CONFIRMED", confirmedAt: new Date() },
+            });
+          }
+        } else {
+          // Out-of-order or impossible provider event: never regress state.
+          // Record it and leave the payment for reconciliation.
+          await prisma.billProviderTransaction.create({
+            data: { paymentId: transaction.paymentId, providerRef: `${providerRef}:${event.eventId}`, status: "OUT_OF_ORDER", payload: payload as object },
+          }).catch(() => undefined);
+          counter("nexus_pay_webhook_out_of_order_total", {
+            provider: event.provider.code,
+            event: event.eventType,
+            from: payment?.status ?? "unknown",
+            to: target,
+          });
         }
       }
     }

@@ -4,10 +4,19 @@ export interface RaftlineConfig {
   baseUrls: string[];
   tenantId: string;
   apiKey: string | null;
+  /** Deadline for one read call (account lookup, transaction read). */
   timeoutMs: number;
   /** Settlement and funding can legally take longer than a read request. */
   settlementTimeoutMs: number;
+  /** Overall deadline across leader discovery and every retry attempt. */
+  overallDeadlineMs: number;
+  /** Per-node cluster-status discovery timeout. */
+  clusterStatusTimeoutMs: number;
   leaderCacheTtlMs: number;
+  /** Base delay before retrying a leader resolution, before jitter. */
+  leaderRetryBaseMs: number;
+  /** Maximum delay between leader retries. */
+  leaderRetryMaxMs: number;
   accountCreateMode: AccountCreateMode;
 }
 
@@ -103,7 +112,17 @@ export function loadRaftlineConfig(
       env.RAFTLINE_SETTLEMENT_TIMEOUT_MS,
       25_000,
     ),
+    overallDeadlineMs: parsePositiveInteger(
+      env.RAFTLINE_OVERALL_DEADLINE_MS,
+      35_000,
+    ),
+    clusterStatusTimeoutMs: parsePositiveInteger(
+      env.RAFTLINE_CLUSTER_STATUS_TIMEOUT_MS,
+      3_000,
+    ),
     leaderCacheTtlMs: parsePositiveInteger(env.RAFTLINE_LEADER_CACHE_TTL_MS, 5000),
+    leaderRetryBaseMs: parsePositiveInteger(env.RAFTLINE_LEADER_RETRY_BASE_MS, 150),
+    leaderRetryMaxMs: parsePositiveInteger(env.RAFTLINE_LEADER_RETRY_MAX_MS, 1_000),
     accountCreateMode: mode,
   };
 }
