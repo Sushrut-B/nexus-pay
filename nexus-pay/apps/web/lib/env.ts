@@ -151,7 +151,26 @@ const envSchema = z.object({
   NEXUS_SECURITY_STEP_UP_TTL_MINUTES: z.coerce.number().int().min(1).max(30).default(10),
   NEXUS_SECURITY_RECOVERY_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
   NEXUS_SECURITY_EXPORT_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
-});
+})
+  .superRefine((values, ctx) => {
+    if (values.NODE_ENV !== "production") {
+      return;
+    }
+    if (values.PASSWORD_RESET_DEV_MODE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["PASSWORD_RESET_DEV_MODE"],
+        message: "PASSWORD_RESET_DEV_MODE must be false in production.",
+      });
+    }
+    if (!values.TOKEN_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TOKEN_ENCRYPTION_KEY"],
+        message: "TOKEN_ENCRYPTION_KEY must be set in production.",
+      });
+    }
+  });
 
 let cached: z.infer<typeof envSchema> | null = null;
 
@@ -160,10 +179,19 @@ export function getServerEnv() {
 
   const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
-    const fields = parsed.error.flatten().fieldErrors;
-    const message = Object.entries(fields)
-      .map(([field, errors]) => `${field}: ${errors?.join(", ")}`)
-      .join("; ");
+    const flattened = parsed.error.flatten();
+    const fieldErrors = flattened.fieldErrors;
+    const formErrors = flattened.formErrors;
+    const messages: string[] = [];
+    for (const [field, errors] of Object.entries(fieldErrors ?? {})) {
+      for (const error of errors ?? []) {
+        messages.push(`${field}: ${error}`);
+      }
+    }
+    for (const error of formErrors ?? []) {
+      messages.push(error);
+    }
+    const message = messages.join("; ");
     throw new Error(`Invalid server environment: ${message}`);
   }
 
