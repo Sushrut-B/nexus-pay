@@ -2,6 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Phase 5 — reproducible, minimal production runtime artifact.
+  output: "standalone",
   transpilePackages: [
     "@nexus/api-client",
     "@nexus/database",
