@@ -57,6 +57,29 @@ const config: Config = {
           soft: "hsl(217 91% 60%)",
         },
         sand: "hsl(38 26% 96%)",
+        // Release 1 — editorial design tokens (light + dark surfaces, lavender accent).
+        paper: {
+          DEFAULT: "var(--paper)",
+          subtle: "var(--paper-subtle)",
+        },
+        ink: {
+          DEFAULT: "var(--ink)",
+          muted: "var(--ink-muted)",
+          onDark: "var(--ink-on-dark)",
+          mutedOnDark: "var(--ink-muted-on-dark)",
+        },
+        night: {
+          DEFAULT: "var(--night)",
+          card: "var(--night-card)",
+          line: "var(--night-line)",
+        },
+        lavender: {
+          DEFAULT: "var(--lavender)",
+          hover: "var(--lavender-hover)",
+        },
+        line: {
+          DEFAULT: "var(--line)",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

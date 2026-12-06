@@ -4,6 +4,20 @@
 
 @layer base {
   :root {
+    /* Release 1 — editorial design tokens. */
+    --paper: #ffffff;
+    --paper-subtle: #f6f7fa;
+    --ink: #0a0b0e;
+    --ink-muted: #4b5563;
+    --ink-on-dark: #f9fafb;
+    --ink-muted-on-dark: #9ca3af;
+    --night: #0a0b0e;
+    --night-card: #12141a;
+    --night-line: rgba(255, 255, 255, 0.12);
+    --lavender: #b8b5ff;
+    --lavender-hover: #a5a1ff;
+    --line: rgba(10, 11, 14, 0.1);
+
     --background: 40 33% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
@@ -59,6 +73,10 @@
 
   .text-pretty {
     text-wrap: pretty;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   .focus-ring {
