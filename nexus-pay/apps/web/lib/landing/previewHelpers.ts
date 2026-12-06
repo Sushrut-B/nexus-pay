@@ -130,3 +130,38 @@ export function getAiTabId(tab: string): AiTabId | null {
   const match = AI_TAB_IDS.find((candidate) => candidate === tab);
   return match ?? null;
 }
+
+/**
+ * Release 3 — pure newsletter validation for the client-side preview.
+ *
+ * Deterministic, dependency-free validation. No network access, no hidden
+ * state — the footer newsletter stays a local, offline-capable preview.
+ */
+
+export type NewsletterStatus = "idle" | "required" | "invalid" | "success";
+
+// Reasonable subset of the HTML email production requirement; keeps the
+// preview predictable without reaching for a validation dependency.
+const NEWSLETTER_EMAIL_PATTERN =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$/;
+
+/**
+ * Validates a newsletter email address locally.
+ *
+ * Returns "required" when empty, "invalid" when malformed, and "success"
+ * when the address passes the pattern check. The success state is advisory
+ * only — no address is stored or transmitted.
+ */
+export function validateNewsletterEmail(value: string): NewsletterStatus {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return "required";
+  if (!NEWSLETTER_EMAIL_PATTERN.test(trimmed)) return "invalid";
+  return "success";
+}
+
+export const NEWSLETTER_STATUS_MESSAGE: Record<NewsletterStatus, string> = {
+  required: "Required field",
+  invalid: "Invalid email",
+  success: "Subscribed in preview mode",
+  idle: "",
+};
