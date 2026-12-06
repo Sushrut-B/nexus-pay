@@ -14,7 +14,6 @@
  */
 
 import { z, ZodError, type ZodSchema } from "zod";
-import { ApiError } from "@/lib/api/response";
 import { isValidCurrencyCode, currencyExponent } from "@nexus/shared-types";
 
 /**

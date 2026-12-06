@@ -114,17 +114,17 @@ export class CircuitBreaker {
       this.onSuccess();
       return value;
     } catch (error) {
-      this.onFailure(error);
+      this.onFailure();
       throw error;
     }
   }
 
   /** Record a failure without executing anything (used for degraded responses). */
   recordFailure(): void {
-    this.onFailure(new Error("recorded failure"));
+    this.onFailure();
   }
 
-  private onFailure(_error: unknown): void {
+  private onFailure(): void {
     this.totalFailures += 1;
     this.failures.push({ at: this.now() });
     this.pruneWindow();

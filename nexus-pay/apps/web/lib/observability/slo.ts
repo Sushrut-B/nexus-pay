@@ -11,8 +11,6 @@
  * resilience metrics registry and durable operation records.
  */
 
-import { metricsSnapshot } from "@/lib/resilience/metrics";
-
 /* ------------------------------------------------------------------ */
 /* SLI definitions                                                    */
 /* ------------------------------------------------------------------ */

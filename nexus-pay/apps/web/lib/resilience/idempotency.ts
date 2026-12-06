@@ -12,8 +12,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { Prisma, prisma, type IdempotencyKey, type IdempotencyStatus } from "@nexus/database";
-import { ApiError } from "@/lib/api/response";
+import { Prisma, prisma, type IdempotencyKey } from "@nexus/database";
 
 const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const IN_FLIGHT_GRACE_MS = 2_000;

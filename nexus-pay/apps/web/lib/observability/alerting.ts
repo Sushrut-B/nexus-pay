@@ -15,14 +15,15 @@
  */
 
 import { prisma } from "@nexus/database";
-import { counter, gauge } from "@/lib/resilience/metrics";
+import type { AlertSeverity as PrismaAlertSeverity } from "@nexus/database";
+import { counter } from "@/lib/resilience/metrics";
 
 export type AlertSeverity = "SEV-1" | "SEV-2" | "SEV-3" | "SEV-4";
 export type AlertStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
 
 // Maps internal SEV names to Prisma enum values stored in the database.
-function toPrismaSeverity(severity: AlertSeverity): string {
-  const map: Record<AlertSeverity, string> = {
+function toPrismaSeverity(severity: AlertSeverity): PrismaAlertSeverity {
+  const map: Record<AlertSeverity, PrismaAlertSeverity> = {
     "SEV-1": "CRITICAL",
     "SEV-2": "HIGH",
     "SEV-3": "MEDIUM",
@@ -270,7 +271,7 @@ export async function recordAlert(input: RecordAlertInput): Promise<void> {
       data: {
         lastObservedAt: new Date(),
         description: input.description,
-        severity: prismaSeverity as any,
+        severity: prismaSeverity,
         status: existing.status === "RESOLVED" ? "OPEN" : existing.status,
         ...(input.suggestedSteps ? { suggestedSteps: input.suggestedSteps } : {}),
       },
@@ -281,7 +282,7 @@ export async function recordAlert(input: RecordAlertInput): Promise<void> {
         fingerprint: input.groupKey,
         title: input.title,
         description: input.description,
-        severity: prismaSeverity as any,
+        severity: prismaSeverity,
         status: "OPEN",
         nodeId: input.nodeId ?? null,
         paymentRef: input.paymentRef ?? null,

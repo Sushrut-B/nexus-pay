@@ -1,5 +1,21 @@
+async function verifyDatabaseReady(attempts = 5, delayMs = 2000): Promise<boolean> {
+  // Phase 5 — fail-fast startup: the web process must not serve traffic before
+  // the mandatory database dependency is reachable. Bounded retries only.
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const { checkReadiness, databaseHealthCheck } = await import("@/lib/operations/health");
+    const status = await checkReadiness([databaseHealthCheck]);
+    if (status === "ok") return true;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return false;
+}
+
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    const databaseReady = await verifyDatabaseReady();
+    if (!databaseReady) {
+      throw new Error("Nexus Pay failed startup readiness check: database unavailable");
+    }
     const { startScheduler } = await import("@/lib/finance/schedule-worker");
     const { startWebhookWorker } = await import("@/lib/merchant/webhook-worker");
     const { startBillingWorker } = await import("@/lib/subscription/billing-worker");

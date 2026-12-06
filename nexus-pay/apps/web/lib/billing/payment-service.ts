@@ -11,7 +11,7 @@ import { searchRecipient } from "@/lib/payments/recipient-service";
 import { getOrCreatePaymentIntent, executePaymentIntent } from "@/lib/payments/payment-service";
 import { publishSecurityEvent } from "@/lib/fraud/event-service";
 import { securityAudit } from "@/lib/fraud/audit-service";
-import { withDeadline, DeadlineExceededError } from "@/lib/resilience/time";
+import { withDeadline } from "@/lib/resilience/time";
 import { resilienceConfig } from "@/lib/resilience/config";
 import { counter } from "@/lib/resilience/metrics";
 
