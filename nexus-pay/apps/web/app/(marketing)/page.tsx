@@ -5,14 +5,24 @@ import { StickyPillars } from "@/components/landing/sticky-pillars";
 import { ShowcaseBand } from "@/components/landing/showcase-band";
 import { AboutSection } from "@/components/landing/about-section";
 import { SecuritySection } from "@/components/landing/security-section";
+import { WhyNexusSection } from "@/components/landing/why-nexus-section";
+import { SecurityStrip } from "@/components/landing/security-strip";
+import { AiPreviewShowcase } from "@/components/landing/ai-preview-showcase";
+import { LavenderCtaBanner } from "@/components/landing/lavender-cta-banner";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 
 /**
- * Release 1 — Nexus Pay consumer landing page.
+ * Release 1 + Release 2 — Nexus Pay consumer landing page.
  *
- * Composes the editorial release surface: nav → hero → sticky pillars →
- * showcase band → about → security. Authenticated users are still redirected
- * to their app workspace to preserve existing behaviour.
+ * Storytelling progression:
+ * Release 1 — what Nexus Pay is and what users can do:
+ *   nav → hero → sticky pillars → showcase band → about → security
+ * Release 2 — why users can trust it, how intelligent assistance works,
+ * how to get started:
+ *   why nexus pay → protection & alerts strip → AI preview → CTA banner
+ *
+ * Authenticated users are still redirected to their app workspace to
+ * preserve existing behaviour.
  */
 export default async function LandingPage() {
   const auth = await getAuthenticatedUser();
@@ -28,6 +38,11 @@ export default async function LandingPage() {
       <ShowcaseBand />
       <AboutSection />
       <SecuritySection />
+
+      <WhyNexusSection />
+      <SecurityStrip />
+      <AiPreviewShowcase />
+      <LavenderCtaBanner />
     </>
   );
 }

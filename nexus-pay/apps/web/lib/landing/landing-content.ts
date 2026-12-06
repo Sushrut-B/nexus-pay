@@ -7,6 +7,8 @@
  * `formatMoney` helper — no floating-point money arithmetic in the UI layer.
  */
 
+import { calculateEqualSplit } from "@/lib/landing/previewHelpers";
+
 export const SANDBOX_BADGE = "INR Sandbox · Simulated Rails";
 
 export const NAV_ITEMS = [
@@ -296,13 +298,4 @@ export const SECURITY = {
  * with integer arithmetic only; any remainder is distributed deterministically
  * so per-person amounts always sum back to the group total.
  */
-export function computeEqualSplit(totalMinor: number, participantCount: number): number[] {
-  const count = Math.max(1, Math.floor(participantCount));
-  const base = Math.floor(totalMinor / count);
-  const remainder = totalMinor - base * count;
-  const shares: number[] = [];
-  for (let index = 0; index < count; index += 1) {
-    shares.push(base + (index < remainder ? 1 : 0));
-  }
-  return shares;
-}
+export const computeEqualSplit = calculateEqualSplit;
